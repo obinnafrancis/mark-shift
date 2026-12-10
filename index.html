@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>markShift — Instant Markdown Converter</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- GitHub Markdown CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown-light.min.css" />
+  <!-- Highlight.js for code blocks -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <!-- Marked & DOMPurify -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.9/dist/purify.min.js"></script>
+  <!-- html2pdf.js for direct one-click PDF downloads -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- html-docx-js for Word DOCX downloads -->
+  <script src="https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.min.js"></script>
+
+  <style>
+    .markdown-body {
+      box-sizing: border-box;
+      min-width: 200px;
+      max-width: 100%;
+      padding: 2.25rem;
+    }
+    .markdown-body pre,
+    .markdown-body blockquote,
+    .markdown-body table,
+    .markdown-body tr {
+      break-inside: avoid;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-4 shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center text-base shadow-sm tracking-tighter">
+        mS
+      </div>
+      <div>
+        <h1 class="font-bold text-xl tracking-tight text-slate-900 leading-none">
+          mark<span class="text-indigo-600">Shift</span>
+        </h1>
+        <p class="text-xs text-slate-500 mt-0.5">Private, instant client-side Markdown converter</p>
+      </div>
+    </div>
+
+    <!-- Toolbar Controls -->
+    <div class="flex flex-wrap items-center gap-3">
+      <!-- Upload .md Button -->
+      <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-3.5 py-2 rounded-lg transition flex items-center gap-2 border border-slate-200">
+        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span>Upload .md</span>
+        <input type="file" id="file-input" accept=".md,.markdown,.txt" class="hidden" />
+      </label>
+
+      <!-- Clear Button -->
+      <button id="clear-btn" class="text-slate-500 hover:text-slate-800 text-sm font-medium px-2.5 py-2 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+        Clear
+      </button>
+
+      <!-- Format Selector (Default: PDF) -->
+      <div class="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200">
+        <label for="format-select" class="text-xs font-semibold text-slate-500 px-2">Convert to:</label>
+        <select id="format-select" class="bg-white text-slate-800 text-sm font-semibold rounded-md px-2.5 py-1 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          <option value="pdf" selected>PDF (.pdf)</option>
+          <option value="docx">Word (.docx)</option>
+          <option value="html">HTML (.html)</option>
+          <option value="json">JSON AST (.json)</option>
+          <option value="txt">Plain Text (.txt)</option>
+        </select>
+      </div>
+
+      <!-- Primary Download Button -->
+      <button id="download-btn" class="bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-60 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-2 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span id="download-btn-label">Download PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Split-Screen Workspace -->
+  <main class="flex-1 grid grid-cols-1 md:grid-cols-2 overflow-hidden">
+
+    <!-- Left Pane: Markdown Input / Dropzone -->
+    <section id="dropzone" class="flex flex-col border-r border-slate-200 bg-white h-full overflow-hidden relative">
+      <div class="bg-slate-50 border-b border-slate-200 px-4 py-2 flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider shrink-0">
+        <span>Markdown Source</span>
+        <div class="flex items-center gap-2 normal-case font-normal">
+          <span class="text-slate-400">Output name:</span>
+          <input
+            id="filename-input"
+            type="text"
+            value="document"
+            class="bg-white border border-slate-200 rounded px-2 py-0.5 text-xs text-slate-700 font-mono w-36 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            title="Edit output filename"
+          />
+        </div>
+      </div>
+
+      <textarea
+        id="md-input"
+        class="flex-1 w-full p-6 font-mono text-sm text-slate-800 resize-none focus:outline-none leading-relaxed"
+        placeholder="Paste your Markdown here or drag & drop a .md file..."
+      ># Welcome to markShift
+
+Drop a `.md` file anywhere on the left panel or paste your Markdown directly.
+
+## Supported Export Formats
+* **PDF (`.pdf`)** — Instant one-click download formatted for clean A4 pages.
+* **Word (`.docx`)** — Editable Microsoft Word / Google Docs compatible file.
+* **HTML (`.html`)** — Standalone, styled webpage ready to host or share.
+* **JSON (`.json`)** — Structured Markdown token tree for developers.
+* **Plain Text (`.txt`)** — Clean, stripped text output.
+
+### Sample Code Block
+```javascript
+function shiftMarkdown(source, format = 'pdf') {
+  return `Converted ${source.length} chars to .${format}`;
+}
+```
+
+| Feature | Status |
+| :--- | :--- |
+| Zero backend / 100% browser-based | Active |
+| Drag & drop `.md` upload | Active |
+| Custom output filename | Active |
+</textarea>
+
+      <!-- Drag Overlay -->
+      <div id="drag-overlay" class="hidden absolute inset-0 bg-indigo-50/95 border-2 border-dashed border-indigo-500 flex flex-col items-center justify-center pointer-events-none gap-2">
+        <svg class="w-10 h-10 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+        <p class="text-indigo-700 font-semibold text-lg">Drop your .md file to load</p>
+      </div>
+    </section>
+
+    <!-- Right Pane: Live Document Preview -->
+    <section class="flex flex-col bg-slate-100 h-full overflow-hidden">
+      <div class="bg-slate-50 border-b border-slate-200 px-4 py-2 flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider shrink-0">
+        <span>Live Preview</span>
+        <span id="word-count" class="normal-case font-normal text-slate-400">0 words</span>
+      </div>
+      <div class="flex-1 overflow-y-auto p-6">
+        <div id="preview-container" class="markdown-body bg-white rounded-xl shadow-sm border border-slate-200 mx-auto max-w-3xl"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const mdInput = document.getElementById('md-input');
+    const previewContainer = document.getElementById('preview-container');
+    const fileInput = document.getElementById('file-input');
+    const clearBtn = document.getElementById('clear-btn');
+    const dropzone = document.getElementById('dropzone');
+    const dragOverlay = document.getElementById('drag-overlay');
+    const formatSelect = document.getElementById('format-select');
+    const downloadBtn = document.getElementById('download-btn');
+    const downloadBtnLabel = document.getElementById('download-btn-label');
+    const filenameInput = document.getElementById('filename-input');
+    const wordCount = document.getElementById('word-count');
+
+    // Configure Marked with syntax highlighting
+    marked.setOptions({
+      breaks: true,
+      gfm: true,
+      highlight: function (code, lang) {
+        if (lang && hljs.getLanguage(lang)) {
+          return hljs.highlight(code, { language: lang }).value;
+        }
+        return hljs.highlightAuto(code).value;
+      }
+    });
+
+    function updatePreview() {
+      const rawMd = mdInput.value;
+      const dirtyHtml = marked.parse(rawMd);
+      previewContainer.innerHTML = DOMPurify.sanitize(dirtyHtml);
+
+      const words = rawMd.trim() ? rawMd.trim().split(/\s+/).length : 0;
+      wordCount.textContent = `${words} word${words === 1 ? '' : 's'}`;
+    }
+
+    function updateDownloadLabel() {
+      const ext = formatSelect.value.toUpperCase();
+      downloadBtnLabel.textContent = `Download ${ext}`;
+    }
+
+    formatSelect.addEventListener('change', updateDownloadLabel);
+
+    function loadFile(file) {
+      if (!file) return;
+      const baseName = file.name.replace(/\.[^/.]+$/, '') || 'document';
+      filenameInput.value = baseName;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        mdInput.value = e.target.result;
+        updatePreview();
+      };
+      reader.readAsText(file);
+    }
+
+    fileInput.addEventListener('change', (e) => loadFile(e.target.files[0]));
+
+    clearBtn.addEventListener('click', () => {
+      mdInput.value = '';
+      filenameInput.value = 'document';
+      updatePreview();
+      mdInput.focus();
+    });
+
+    // Drag-and-drop handlers
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dragOverlay.classList.remove('hidden');
+    });
+    dropzone.addEventListener('dragleave', () => dragOverlay.classList.add('hidden'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragOverlay.classList.add('hidden');
+      if (e.dataTransfer.files.length) {
+        loadFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // Download Handler
+    downloadBtn.addEventListener('click', async () => {
+      const format = formatSelect.value;
+      const baseName = (filenameInput.value.trim() || 'document').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const renderedHtml = previewContainer.innerHTML;
+
+      if (format === 'pdf') {
+        downloadBtn.disabled = true;
+        downloadBtnLabel.textContent = 'Generating PDF...';
+
+        const opt = {
+          margin:       [12, 12, 12, 12],
+          filename:     `${baseName}.pdf`,
+          image:        { type: 'jpeg', quality: 0.98 },
+          html2canvas:  { scale: 2, useCORS: true, letterRendering: true },
+          jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
+        };
+
+        try {
+          await html2pdf().set(opt).from(previewContainer).save();
+        } finally {
+          downloadBtn.disabled = false;
+          updateDownloadLabel();
+        }
+      } 
+      else if (format === 'docx') {
+        const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;line-height:1.5;}pre,code{background:#f4f4f4;font-family:Consolas,monospace;}table{border-collapse:collapse;width:100%;}td,th{border:1px solid #ccc;padding:6px;}</style></head><body>${renderedHtml}</body></html>`;
+        const converted = htmlDocx.asBlob(fullHtml);
+        triggerDownload(converted, `${baseName}.docx`);
+      } 
+      else if (format === 'html') {
+        const standaloneHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>${baseName}</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown-light.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+  <style>.markdown-body { max-width: 820px; margin: 40px auto; padding: 0 20px; }</style>
+</head>
+<body class="markdown-body">
+${renderedHtml}
+</body>
+</html>`;
+        triggerDownload(new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
+      } 
+      else if (format === 'json') {
+        const tokens = marked.lexer(mdInput.value);
+        triggerDownload(new Blob([JSON.stringify(tokens, null, 2)], { type: 'application/json;charset=utf-8' }), `${baseName}.json`);
+      } 
+      else if (format === 'txt') {
+        const plainText = previewContainer.innerText;
+        triggerDownload(new Blob([plainText], { type: 'text/plain;charset=utf-8' }), `${baseName}.txt`);
+      }
+    });
+
+    mdInput.addEventListener('input', updatePreview);
+    updatePreview();
+    updateDownloadLabel();
+  </script>
+</body>
+</html>
