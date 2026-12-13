@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>markShift — Instant Markdown Converter</title>
+  <meta name="claude:search" content="A browser-based Markdown converter with a split-screen editor and live GitHub-style preview. Paste Markdown or drop a .md file, then download it as PDF, Word, HTML, JSON or plain text. A md-to-pdf and md-to-docx tool with a clean white and indigo interface." />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -27,10 +28,51 @@
       max-width: 100%;
       padding: 2.25rem;
     }
-    .markdown-body pre,
-    .markdown-body blockquote,
-    .markdown-body table,
-    .markdown-body tr {
+    /* PDF export copy: fixed A4 content width, nothing hidden behind horizontal scroll */
+    #pdf-stage {
+      position: absolute;
+      left: -10000px;
+      top: 0;
+    }
+    .pdf-export {
+      width: 703px; /* A4 (210mm) minus 2 x 12mm margins, at 96 dpi */
+      padding: 0 !important;
+      background: #fff;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    .pdf-export pre,
+    .pdf-export pre code {
+      white-space: pre-wrap !important;
+      word-break: break-word;
+      overflow: visible !important;
+    }
+    .pdf-export table {
+      display: table !important;
+      width: 100% !important;
+      table-layout: fixed;
+      overflow: visible !important;
+    }
+    .pdf-export th,
+    .pdf-export td {
+      word-break: break-word;
+    }
+    .pdf-export img {
+      max-width: 100% !important;
+      height: auto !important;
+    }
+    .pdf-export code,
+    .pdf-export a {
+      overflow-wrap: anywhere;
+    }
+    /* Keep only small blocks whole across page breaks */
+    .pdf-export tr,
+    .pdf-export img,
+    .pdf-export h1,
+    .pdf-export h2,
+    .pdf-export h3,
+    .pdf-export h4 {
       break-inside: avoid;
     }
   </style>
@@ -236,7 +278,29 @@ function shiftMarkdown(source, format = 'pdf') {
       }
     });
 
-    function triggerDownload(blob, filename) {
+    // Inside Claude's page viewer, files are saved through its downloads capability;
+    // anywhere else (GitHub Pages, local file) the normal browser download is used.
+    let claudeDownloads = null;
+    if (window.claude && typeof window.claude.use === 'function') {
+      window.claude.use('downloads').then(d => { claudeDownloads = d; }).catch(() => {});
+    }
+
+    async function triggerDownload(blob, filename) {
+      if (claudeDownloads) {
+        try {
+          await claudeDownloads.save({ filename, data: blob });
+        } catch (err) {
+          if (err && err.code !== 'declined') {
+            const msg = err.code === 'host_unavailable'
+              ? 'This app cannot save files. Open markShift in a browser or on a computer to download.'
+              : 'Download failed: ' + (err.message || err.code || 'unknown error');
+            downloadBtnLabel.textContent = 'Download failed';
+            console.log(msg);
+            setTimeout(updateDownloadLabel, 2500);
+          }
+        }
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -245,6 +309,62 @@ function shiftMarkdown(source, format = 'pdf') {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    }
+
+    // ---- PDF layout helpers ----
+    const PDF_WIDTH_PX = 703;          // A4 content width at 96 dpi (matches .pdf-export)
+    const PDF_SECTION_MAX_PX = 4500;   // max height rendered into one canvas (x2 scale stays under mobile limits)
+
+    // Lays the document out off-screen at a fixed A4 width (same result on phone or laptop),
+    // then groups top-level blocks into sections short enough to render safely.
+    function buildPdfSections(html) {
+      const stage = document.createElement('div');
+      stage.id = 'pdf-stage';
+      stage.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(stage);
+
+      const full = document.createElement('div');
+      full.className = 'markdown-body pdf-export';
+      full.innerHTML = html;
+      stage.appendChild(full);
+
+      const blocks = Array.from(full.children);
+      const groups = [];
+      let current = [];
+      let currentHeight = 0;
+
+      blocks.forEach((block) => {
+        const style = getComputedStyle(block);
+        const h = block.offsetHeight
+          + parseFloat(style.marginTop || 0)
+          + parseFloat(style.marginBottom || 0);
+        // Start a new section when adding this block would make the current one too tall
+        if (current.length && currentHeight + h > PDF_SECTION_MAX_PX) {
+          groups.push(current);
+          current = [];
+          currentHeight = 0;
+        }
+        current.push(block);
+        currentHeight += h;
+      });
+      if (current.length) groups.push(current);
+
+      const sections = groups.map((group) => {
+        const section = document.createElement('div');
+        section.className = 'markdown-body pdf-export';
+        group.forEach((block) => section.appendChild(block));
+        stage.appendChild(section);
+        return section;
+      });
+      full.remove();
+
+      if (!sections.length) {
+        const empty = document.createElement('div');
+        empty.className = 'markdown-body pdf-export';
+        stage.appendChild(empty);
+        sections.push(empty);
+      }
+      return { stage, sections };
     }
 
     // Download Handler
@@ -261,14 +381,34 @@ function shiftMarkdown(source, format = 'pdf') {
           margin:       [12, 12, 12, 12],
           filename:     `${baseName}.pdf`,
           image:        { type: 'jpeg', quality: 0.98 },
-          html2canvas:  { scale: 2, useCORS: true, letterRendering: true },
+          html2canvas:  { scale: 2, useCORS: true, letterRendering: true, windowWidth: PDF_WIDTH_PX },
           jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
+          pagebreak:    { mode: ['css', 'legacy'], avoid: ['tr', 'img', 'h1', 'h2', 'h3', 'h4'] }
         };
 
+        let stage = null;
         try {
-          await html2pdf().set(opt).from(previewContainer).save();
+          const built = buildPdfSections(renderedHtml);
+          stage = built.stage;
+          const sections = built.sections;
+
+          // Render each section on its own so no single canvas gets too tall
+          // (browsers, especially iOS Safari, silently drop oversized canvases).
+          let worker = html2pdf().set(opt).from(sections[0]).toPdf();
+          sections.slice(1).forEach((section) => {
+            worker = worker
+              .get('pdf').then((pdf) => { pdf.addPage(); })
+              .from(section).toContainer().toCanvas().toPdf();
+          });
+
+          const pdfBlob = await worker.outputPdf('blob');
+          await triggerDownload(pdfBlob, `${baseName}.pdf`);
+        } catch (err) {
+          console.log('PDF export failed:', err);
+          downloadBtnLabel.textContent = 'PDF failed';
+          await new Promise((r) => setTimeout(r, 2500));
         } finally {
+          if (stage) stage.remove();
           downloadBtn.disabled = false;
           updateDownloadLabel();
         }
@@ -276,7 +416,7 @@ function shiftMarkdown(source, format = 'pdf') {
       else if (format === 'docx') {
         const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;line-height:1.5;}pre,code{background:#f4f4f4;font-family:Consolas,monospace;}table{border-collapse:collapse;width:100%;}td,th{border:1px solid #ccc;padding:6px;}</style></head><body>${renderedHtml}</body></html>`;
         const converted = htmlDocx.asBlob(fullHtml);
-        triggerDownload(converted, `${baseName}.docx`);
+        await triggerDownload(converted, `${baseName}.docx`);
       } 
       else if (format === 'html') {
         const standaloneHtml = `<!DOCTYPE html>
@@ -292,15 +432,15 @@ function shiftMarkdown(source, format = 'pdf') {
 ${renderedHtml}
 </body>
 </html>`;
-        triggerDownload(new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
+        await triggerDownload(new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
       } 
       else if (format === 'json') {
         const tokens = marked.lexer(mdInput.value);
-        triggerDownload(new Blob([JSON.stringify(tokens, null, 2)], { type: 'application/json;charset=utf-8' }), `${baseName}.json`);
+        await triggerDownload(new Blob([JSON.stringify(tokens, null, 2)], { type: 'application/json;charset=utf-8' }), `${baseName}.json`);
       } 
       else if (format === 'txt') {
         const plainText = previewContainer.innerText;
-        triggerDownload(new Blob([plainText], { type: 'text/plain;charset=utf-8' }), `${baseName}.txt`);
+        await triggerDownload(new Blob([plainText], { type: 'text/plain;charset=utf-8' }), `${baseName}.txt`);
       }
     });
 
