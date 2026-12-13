@@ -4,168 +4,260 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>markShift — Instant Markdown Converter</title>
-  <meta name="claude:search" content="A browser-based Markdown converter with a split-screen editor and live GitHub-style preview. Paste Markdown or drop a .md file, then download it as PDF, Word, HTML, JSON or plain text. A md-to-pdf and md-to-docx tool with a clean white and indigo interface." />
+  <meta name="claude:search" content="A browser-based Markdown converter with a split-screen editor and live preview. Paste Markdown or drop a .md file, then download it as PDF, Word, HTML, JSON or plain text. A dark, modern md-to-pdf and md-to-docx tool with a code-editor feel and a white document sheet preview." />
+  <meta name="theme-color" content="#0a0c10" />
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- GitHub Markdown CSS -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" />
+  <!-- Document styles for the preview sheet and exports -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown-light.min.css" />
-  <!-- Highlight.js for code blocks -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-  <!-- Marked & DOMPurify -->
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.9/dist/purify.min.js"></script>
-  <!-- html2pdf.js for direct one-click PDF downloads -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-  <!-- html-docx-js for Word DOCX downloads -->
-  <script src="https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.min.js"></script>
 
   <style>
-    .markdown-body {
-      box-sizing: border-box;
-      min-width: 200px;
-      max-width: 100%;
-      padding: 2.25rem;
+    :root {
+      color-scheme: dark;
+      --bg: #0a0c10;
+      --panel: #11141b;
+      --panel-2: #171b24;
+      --line: #232936;
+      --line-2: #2e3545;
+      --ink: #e9edf5;
+      --muted: #8a93a6;
+      --faint: #5c6578;
+      --accent: #4f7cff;
+      --accent-2: #3a66f0;
+      --mint: #3ddc97;
+      --danger: #ff6b6b;
+      --radius: 16px;
+      --ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
     }
-    /* PDF export copy: fixed A4 content width, nothing hidden behind horizontal scroll */
-    #pdf-stage {
-      position: absolute;
-      left: -10000px;
-      top: 0;
+    *, *::before, *::after { box-sizing: border-box; min-width: 0; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.5 var(--ui);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
     }
-    .pdf-export {
-      width: 703px; /* A4 (210mm) minus 2 x 12mm margins, at 96 dpi */
-      padding: 0 !important;
-      background: #fff;
-      border: 0 !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
-    }
-    .pdf-export pre,
-    .pdf-export pre code {
-      white-space: pre-wrap !important;
-      word-break: break-word;
-      overflow: visible !important;
-    }
-    .pdf-export table {
-      display: table !important;
-      width: 100% !important;
-      table-layout: fixed;
-      overflow: visible !important;
-    }
-    .pdf-export th,
-    .pdf-export td {
-      word-break: break-word;
-    }
-    .pdf-export img {
-      max-width: 100% !important;
-      height: auto !important;
-    }
-    .pdf-export code,
-    .pdf-export a {
-      overflow-wrap: anywhere;
-    }
-    /* Keep only small blocks whole across page breaks */
-    .pdf-export tr,
-    .pdf-export img,
-    .pdf-export h1,
-    .pdf-export h2,
-    .pdf-export h3,
-    .pdf-export h4 {
-      break-inside: avoid;
-    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .app { height: 100dvh; display: grid; grid-template-rows: auto auto 1fr auto; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+<body>
+<div class="app">
 
-  <!-- Top Navbar -->
-  <header class="bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-4 shrink-0">
-    <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center text-base shadow-sm tracking-tighter">
-        mS
-      </div>
+  <!-- ===== Top bar ===== -->
+  <style>
+    .top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding: 14px 20px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #0e1117, var(--bg));
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand svg { width: 38px; height: 38px; flex: none; }
+    .brand h1 { margin: 0; font: 700 21px/1 var(--display); letter-spacing: -0.02em; }
+    .brand h1 span { color: var(--accent); }
+    .brand p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .seg {
+      display: flex; padding: 4px; gap: 2px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    }
+    .seg button {
+      border: 0; background: transparent; color: var(--muted);
+      font-weight: 600; font-size: 13px; padding: 8px 12px; border-radius: 8px; min-height: 36px;
+      transition: background .15s, color .15s;
+    }
+    .seg button:hover { color: var(--ink); }
+    .seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
+    .seg button[aria-pressed="true"]::before {
+      content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent); margin-right: 7px; vertical-align: 2px;
+    }
+    .primary {
+      display: inline-flex; align-items: center; gap: 8px;
+      border: 0; border-radius: 12px; padding: 0 18px; min-height: 44px;
+      background: var(--accent); color: #fff; font-weight: 600; font-size: 14px;
+      box-shadow: 0 6px 20px -6px rgba(79,124,255,.6), inset 0 1px 0 rgba(255,255,255,.18);
+      transition: background .15s, transform .1s;
+    }
+    .primary:hover { background: var(--accent-2); }
+    .primary:active { transform: translateY(1px); }
+    .primary:disabled { opacity: .65; cursor: progress; }
+    .primary svg { width: 17px; height: 17px; }
+    .primary kbd {
+      font: 500 11px var(--mono); padding: 2px 6px; border-radius: 6px;
+      background: rgba(255,255,255,.16); color: rgba(255,255,255,.85);
+    }
+    @media (max-width: 640px) {
+      .top { padding: 12px 14px; }
+      .brand p { display: none; }
+      .actions { width: 100%; }
+      .seg { flex: 1 1 100%; }
+      .seg button { flex: 1; padding: 8px 4px; white-space: nowrap; }
+      .seg button[aria-pressed="true"]::before { display: none; }
+      .seg button[aria-pressed="true"] { color: #fff; background: #1f2a4d; box-shadow: inset 0 0 0 1px rgba(79,124,255,.55); }
+      .primary { flex: 1 1 100%; justify-content: center; }
+      .primary kbd { display: none; }
+    }
+  </style>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#4f7cff"/>
+        <path d="M9 27V13l5.5 7 5.5-7v14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M28 13v13m-4.5-4.5L28 26l4.5-4.5" fill="none" stroke="#3ddc97" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
       <div>
-        <h1 class="font-bold text-xl tracking-tight text-slate-900 leading-none">
-          mark<span class="text-indigo-600">Shift</span>
-        </h1>
-        <p class="text-xs text-slate-500 mt-0.5">Private, instant client-side Markdown converter</p>
+        <h1>mark<span>Shift</span></h1>
+        <p>Markdown in, polished files out. Nothing leaves your browser.</p>
       </div>
     </div>
-
-    <!-- Toolbar Controls -->
-    <div class="flex flex-wrap items-center gap-3">
-      <!-- Upload .md Button -->
-      <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-3.5 py-2 rounded-lg transition flex items-center gap-2 border border-slate-200">
-        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-        </svg>
-        <span>Upload .md</span>
-        <input type="file" id="file-input" accept=".md,.markdown,.txt" class="hidden" />
-      </label>
-
-      <!-- Clear Button -->
-      <button id="clear-btn" class="text-slate-500 hover:text-slate-800 text-sm font-medium px-2.5 py-2 rounded-lg hover:bg-slate-100 transition cursor-pointer">
-        Clear
-      </button>
-
-      <!-- Format Selector (Default: PDF) -->
-      <div class="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200">
-        <label for="format-select" class="text-xs font-semibold text-slate-500 px-2">Convert to:</label>
-        <select id="format-select" class="bg-white text-slate-800 text-sm font-semibold rounded-md px-2.5 py-1 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-          <option value="pdf" selected>PDF (.pdf)</option>
-          <option value="docx">Word (.docx)</option>
-          <option value="html">HTML (.html)</option>
-          <option value="json">JSON AST (.json)</option>
-          <option value="txt">Plain Text (.txt)</option>
-        </select>
+    <div class="actions">
+      <div class="seg" id="format-seg" role="group" aria-label="Output format">
+        <button type="button" data-fmt="pdf" aria-pressed="true">PDF</button>
+        <button type="button" data-fmt="docx" aria-pressed="false">Word</button>
+        <button type="button" data-fmt="html" aria-pressed="false">HTML</button>
+        <button type="button" data-fmt="json" aria-pressed="false">JSON</button>
+        <button type="button" data-fmt="txt" aria-pressed="false">TXT</button>
       </div>
-
-      <!-- Primary Download Button -->
-      <button id="download-btn" class="bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-60 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-2 cursor-pointer">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-        </svg>
+      <button id="download-btn" class="primary" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
         <span id="download-btn-label">Download PDF</span>
+        <kbd id="shortcut-hint">Ctrl S</kbd>
       </button>
     </div>
   </header>
 
-  <!-- Main Split-Screen Workspace -->
-  <main class="flex-1 grid grid-cols-1 md:grid-cols-2 overflow-hidden">
+  <!-- ===== Mobile view switch ===== -->
+  <style>
+    .tabs { display: none; margin: 12px 14px 0; padding: 4px; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+    .tabs button { flex: 1; border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; min-height: 40px; border-radius: 8px; }
+    .tabs button[aria-selected="true"] { background: var(--panel-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
+    @media (max-width: 860px) { .tabs { display: flex; } }
+  </style>
+  <div class="tabs" role="tablist" aria-label="View">
+    <button type="button" role="tab" id="tab-write" aria-selected="true">Write</button>
+    <button type="button" role="tab" id="tab-preview" aria-selected="false">Preview</button>
+  </div>
 
-    <!-- Left Pane: Markdown Input / Dropzone -->
-    <section id="dropzone" class="flex flex-col border-r border-slate-200 bg-white h-full overflow-hidden relative">
-      <div class="bg-slate-50 border-b border-slate-200 px-4 py-2 flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider shrink-0">
-        <span>Markdown Source</span>
-        <div class="flex items-center gap-2 normal-case font-normal">
-          <span class="text-slate-400">Output name:</span>
-          <input
-            id="filename-input"
-            type="text"
-            value="document"
-            class="bg-white border border-slate-200 rounded px-2 py-0.5 text-xs text-slate-700 font-mono w-36 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-            title="Edit output filename"
-          />
+  <!-- ===== Workspace ===== -->
+  <style>
+    .work { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; padding: 14px; min-height: 0; }
+    .pane {
+      display: flex; flex-direction: column; min-height: 0; position: relative;
+      background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+    }
+    .pane-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+    }
+    .pane-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 3px rgba(61,220,151,.15); }
+    .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .ghost {
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
+      font-size: 13px; font-weight: 500; padding: 0 12px; min-height: 34px; border-radius: 9px;
+      transition: border-color .15s, background .15s;
+    }
+    .ghost:hover { border-color: var(--line-2); background: #1c212c; }
+    .ghost svg { width: 15px; height: 15px; color: var(--muted); }
+    .name {
+      display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--bg);
+      min-height: 34px; padding-left: 10px;
+    }
+    .name input {
+      border: 0; background: transparent; outline: none; width: 9.5em;
+      font: 500 13px var(--mono); color: var(--ink); padding: 0 4px;
+    }
+    .name span { font: 13px var(--mono); color: var(--faint); padding-right: 10px; }
+    .name:focus-within { border-color: var(--accent); }
+
+    #md-input {
+      flex: 1; width: 100%; resize: none; border: 0; outline: none; margin: 0;
+      padding: 22px 24px 40px; background: transparent; color: #d7dceb;
+      font: 14px/1.75 var(--mono); tab-size: 2; caret-color: var(--accent);
+    }
+    #md-input::placeholder { color: var(--faint); }
+    #md-input::selection { background: rgba(79,124,255,.35); }
+
+    #drag-overlay {
+      position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      background: rgba(10,12,16,.88); border: 2px dashed var(--accent); border-radius: var(--radius);
+      color: var(--ink); font: 600 17px var(--display); pointer-events: none;
+    }
+    #drag-overlay.on { display: flex; }
+    #drag-overlay svg { width: 40px; height: 40px; color: var(--accent); }
+
+    .stage {
+      flex: 1; overflow-y: auto; padding: 28px 22px 48px;
+      background-color: #0d1016;
+      background-image: radial-gradient(rgba(255,255,255,.055) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    #preview-container.markdown-body {
+      max-width: 780px; margin: 0 auto; padding: 52px 60px 60px;
+      background: #fff; color: #1f2328; border-radius: 10px;
+      box-shadow: 0 30px 60px -20px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.06);
+      font-size: 15.5px; min-height: 360px;
+    }
+    .stats { font: 12px var(--mono); color: var(--faint); }
+
+    @media (max-width: 860px) {
+      .work { grid-template-columns: minmax(0,1fr); padding: 12px 14px 14px; }
+      .work[data-view="write"] .pane-preview { display: none; }
+      .work[data-view="preview"] .pane-write { display: none; }
+      #preview-container.markdown-body { padding: 28px 22px 36px; font-size: 15px; }
+      .stage { padding: 16px 12px 32px; }
+      #md-input { padding: 18px 16px 32px; font-size: 13.5px; }
+    }
+    @media (max-width: 480px) {
+      .pane-head { padding: 10px 10px 10px 14px; }
+      .name input { width: 6.5em; }
+      .ghost { padding: 0 10px; }
+    }
+  </style>
+  <main class="work" id="work" data-view="write">
+
+    <section class="pane pane-write" id="dropzone" aria-label="Markdown source">
+      <div class="pane-head">
+        <div class="pane-title"><span class="dot"></span>Source</div>
+        <div class="tools">
+          <label class="name" title="Output file name">
+            <input id="filename-input" type="text" value="document" spellcheck="false" aria-label="Output file name" />
+            <span id="ext-label">.pdf</span>
+          </label>
+          <label class="ghost">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5m0 0-4 4m4-4 4 4M5 19h14"/></svg>
+            Open .md
+            <input type="file" id="file-input" accept=".md,.markdown,.txt" hidden />
+          </label>
+          <button id="clear-btn" class="ghost" type="button">Clear</button>
         </div>
       </div>
 
-      <textarea
-        id="md-input"
-        class="flex-1 w-full p-6 font-mono text-sm text-slate-800 resize-none focus:outline-none leading-relaxed"
-        placeholder="Paste your Markdown here or drag & drop a .md file..."
-      ># Welcome to markShift
+      <textarea id="md-input" spellcheck="false" placeholder="Paste Markdown here, or drop a .md file onto this panel…"># Welcome to markShift
 
-Drop a `.md` file anywhere on the left panel or paste your Markdown directly.
+Drop a `.md` file onto this panel or paste your Markdown directly. The preview updates as you type.
 
-## Supported Export Formats
-* **PDF (`.pdf`)** — Instant one-click download formatted for clean A4 pages.
-* **Word (`.docx`)** — Editable Microsoft Word / Google Docs compatible file.
-* **HTML (`.html`)** — Standalone, styled webpage ready to host or share.
-* **JSON (`.json`)** — Structured Markdown token tree for developers.
-* **Plain Text (`.txt`)** — Clean, stripped text output.
+## Export formats
+* **PDF** — clean A4 pages, ready to share
+* **Word (.docx)** — editable in Microsoft Word or Google Docs
+* **HTML** — a standalone, styled web page
+* **JSON** — the Markdown token tree, for developers
+* **Plain text** — just the words
 
-### Sample Code Block
+### Code
 ```javascript
 function shiftMarkdown(source, format = 'pdf') {
   return `Converted ${source.length} chars to .${format}`;
@@ -174,255 +266,338 @@ function shiftMarkdown(source, format = 'pdf') {
 
 | Feature | Status |
 | :--- | :--- |
-| Zero backend / 100% browser-based | Active |
-| Drag & drop `.md` upload | Active |
-| Custom output filename | Active |
+| Runs fully in your browser | Yes |
+| Drag and drop `.md` files | Yes |
+| Custom output file name | Yes |
+
+> Tip: press **Ctrl S** (or **⌘ S** on a Mac) to download in the selected format.
 </textarea>
 
-      <!-- Drag Overlay -->
-      <div id="drag-overlay" class="hidden absolute inset-0 bg-indigo-50/95 border-2 border-dashed border-indigo-500 flex flex-col items-center justify-center pointer-events-none gap-2">
-        <svg class="w-10 h-10 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-        </svg>
-        <p class="text-indigo-700 font-semibold text-lg">Drop your .md file to load</p>
+      <div id="drag-overlay" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5m0 0-4 4m4-4 4 4M5 19h14"/></svg>
+        Drop to open
       </div>
     </section>
 
-    <!-- Right Pane: Live Document Preview -->
-    <section class="flex flex-col bg-slate-100 h-full overflow-hidden">
-      <div class="bg-slate-50 border-b border-slate-200 px-4 py-2 flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider shrink-0">
-        <span>Live Preview</span>
-        <span id="word-count" class="normal-case font-normal text-slate-400">0 words</span>
+    <section class="pane pane-preview" aria-label="Live preview">
+      <div class="pane-head">
+        <div class="pane-title">Preview</div>
+        <div class="stats" id="word-count">0 words</div>
       </div>
-      <div class="flex-1 overflow-y-auto p-6">
-        <div id="preview-container" class="markdown-body bg-white rounded-xl shadow-sm border border-slate-200 mx-auto max-w-3xl"></div>
+      <div class="stage">
+        <article id="preview-container" class="markdown-body"></article>
       </div>
     </section>
-
   </main>
 
-  <script>
-    const mdInput = document.getElementById('md-input');
-    const previewContainer = document.getElementById('preview-container');
-    const fileInput = document.getElementById('file-input');
-    const clearBtn = document.getElementById('clear-btn');
-    const dropzone = document.getElementById('dropzone');
-    const dragOverlay = document.getElementById('drag-overlay');
-    const formatSelect = document.getElementById('format-select');
-    const downloadBtn = document.getElementById('download-btn');
-    const downloadBtnLabel = document.getElementById('download-btn-label');
-    const filenameInput = document.getElementById('filename-input');
-    const wordCount = document.getElementById('word-count');
+  <!-- ===== Status bar ===== -->
+  <style>
+    .status {
+      display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 8px 20px 10px; border-top: 1px solid var(--line);
+      font: 12px var(--mono); color: var(--faint);
+    }
+    .status b { color: var(--mint); font-weight: 500; }
+    @media (max-width: 640px) { .status { padding: 8px 14px; } #char-count { display: none; } }
 
-    // Configure Marked with syntax highlighting
-    marked.setOptions({
-      breaks: true,
-      gfm: true,
-      highlight: function (code, lang) {
-        if (lang && hljs.getLanguage(lang)) {
-          return hljs.highlight(code, { language: lang }).value;
-        }
-        return hljs.highlightAuto(code).value;
-      }
+    #toast {
+      position: fixed; left: 50%; bottom: 52px; transform: translate(-50%, 12px);
+      background: var(--panel-2); color: var(--ink); border: 1px solid var(--line-2);
+      padding: 10px 16px; border-radius: 12px; font-size: 13.5px; font-weight: 500;
+      box-shadow: 0 16px 40px -12px rgba(0,0,0,.7);
+      opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 28px);
+    }
+    #toast.on { opacity: 1; transform: translate(-50%, 0); }
+    #toast.err { border-color: rgba(255,107,107,.5); }
+
+    /* PDF export copy: fixed A4 content width, nothing hidden behind horizontal scroll */
+    #pdf-stage { position: absolute; left: -10000px; top: 0; }
+    .pdf-export {
+      width: 703px; /* A4 (210mm) minus 2 x 12mm margins, at 96 dpi */
+      padding: 0 !important; background: #fff; color: #1f2328;
+      border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    }
+    .pdf-export pre, .pdf-export pre code { white-space: pre-wrap !important; word-break: break-word; overflow: visible !important; }
+    .pdf-export table { display: table !important; width: 100% !important; table-layout: fixed; overflow: visible !important; }
+    .pdf-export th, .pdf-export td { word-break: break-word; }
+    .pdf-export img { max-width: 100% !important; height: auto !important; }
+    .pdf-export code, .pdf-export a { overflow-wrap: anywhere; }
+    /* Keep only small blocks whole across page breaks */
+    .pdf-export tr, .pdf-export img, .pdf-export h1, .pdf-export h2, .pdf-export h3, .pdf-export h4 { break-inside: avoid; }
+  </style>
+  <footer class="status">
+    <span><b>●</b> Private: nothing leaves your browser</span>
+    <span id="char-count">0 characters</span>
+  </footer>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- Libraries load after the page has drawn -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@18.4.1/lib/marked.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.9/dist/purify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.min.js"></script>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const mdInput = $('md-input');
+  const previewContainer = $('preview-container');
+  const fileInput = $('file-input');
+  const clearBtn = $('clear-btn');
+  const dropzone = $('dropzone');
+  const dragOverlay = $('drag-overlay');
+  const formatSeg = $('format-seg');
+  const downloadBtn = $('download-btn');
+  const downloadBtnLabel = $('download-btn-label');
+  const filenameInput = $('filename-input');
+  const extLabel = $('ext-label');
+  const wordCount = $('word-count');
+  const charCount = $('char-count');
+  const work = $('work');
+  const tabWrite = $('tab-write');
+  const tabPreview = $('tab-preview');
+  const toastEl = $('toast');
+
+  const FORMAT_LABELS = { pdf: 'PDF', docx: 'Word', html: 'HTML', json: 'JSON', txt: 'TXT' };
+  let format = 'pdf';
+
+  if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+    $('shortcut-hint').textContent = '⌘ S';
+  }
+
+  // ---- Toast ----
+  let toastTimer = null;
+  function toast(msg, isError = false) {
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('err', isError);
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2800);
+  }
+
+  // ---- Markdown rendering ----
+  marked.setOptions({ breaks: true, gfm: true });
+
+  function updatePreview() {
+    const rawMd = mdInput.value;
+    previewContainer.innerHTML = DOMPurify.sanitize(marked.parse(rawMd));
+    previewContainer.querySelectorAll('pre code').forEach((el) => {
+      try { hljs.highlightElement(el); } catch (e) { /* leave block unhighlighted */ }
     });
+    const words = rawMd.trim() ? rawMd.trim().split(/\s+/).length : 0;
+    const minutes = Math.max(1, Math.round(words / 220));
+    wordCount.textContent = `${words.toLocaleString()} word${words === 1 ? '' : 's'} · ${minutes} min read`;
+    charCount.textContent = `${rawMd.length.toLocaleString()} characters`;
+  }
 
-    function updatePreview() {
-      const rawMd = mdInput.value;
-      const dirtyHtml = marked.parse(rawMd);
-      previewContainer.innerHTML = DOMPurify.sanitize(dirtyHtml);
+  // ---- Format selection ----
+  function setFormat(next) {
+    format = next;
+    formatSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fmt === next)));
+    updateDownloadLabel();
+    extLabel.textContent = '.' + next;
+  }
+  function updateDownloadLabel() {
+    downloadBtnLabel.textContent = `Download ${FORMAT_LABELS[format]}`;
+  }
+  formatSeg.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-fmt]');
+    if (b) setFormat(b.dataset.fmt);
+  });
 
-      const words = rawMd.trim() ? rawMd.trim().split(/\s+/).length : 0;
-      wordCount.textContent = `${words} word${words === 1 ? '' : 's'}`;
-    }
+  // ---- Mobile tabs ----
+  function setView(view) {
+    work.dataset.view = view;
+    tabWrite.setAttribute('aria-selected', String(view === 'write'));
+    tabPreview.setAttribute('aria-selected', String(view === 'preview'));
+  }
+  tabWrite.addEventListener('click', () => setView('write'));
+  tabPreview.addEventListener('click', () => setView('preview'));
 
-    function updateDownloadLabel() {
-      const ext = formatSelect.value.toUpperCase();
-      downloadBtnLabel.textContent = `Download ${ext}`;
-    }
-
-    formatSelect.addEventListener('change', updateDownloadLabel);
-
-    function loadFile(file) {
-      if (!file) return;
-      const baseName = file.name.replace(/\.[^/.]+$/, '') || 'document';
-      filenameInput.value = baseName;
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        mdInput.value = e.target.result;
-        updatePreview();
-      };
-      reader.readAsText(file);
-    }
-
-    fileInput.addEventListener('change', (e) => loadFile(e.target.files[0]));
-
-    clearBtn.addEventListener('click', () => {
-      mdInput.value = '';
-      filenameInput.value = 'document';
+  // ---- Loading files ----
+  function loadFile(file) {
+    if (!file) return;
+    filenameInput.value = file.name.replace(/\.[^/.]+$/, '') || 'document';
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      mdInput.value = e.target.result;
       updatePreview();
-      mdInput.focus();
-    });
+      toast(`Opened ${file.name}`);
+    };
+    reader.readAsText(file);
+  }
+  fileInput.addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
 
-    // Drag-and-drop handlers
-    dropzone.addEventListener('dragover', (e) => {
+  clearBtn.addEventListener('click', () => {
+    mdInput.value = '';
+    filenameInput.value = 'document';
+    updatePreview();
+    mdInput.focus();
+  });
+
+  // Drag and drop (the whole window accepts a drop, so a missed drop never opens the file in the tab)
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; dragOverlay.classList.add('on'); });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dragOverlay.classList.remove('on'); });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    dragOverlay.classList.remove('on');
+    if (e.dataTransfer && e.dataTransfer.files.length) { setView('write'); loadFile(e.dataTransfer.files[0]); }
+  });
+
+  // Tab key inserts two spaces in the editor
+  mdInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      dragOverlay.classList.remove('hidden');
+      const s = mdInput.selectionStart, en = mdInput.selectionEnd;
+      mdInput.setRangeText('  ', s, en, 'end');
+      updatePreview();
+    }
+  });
+
+  // ---- Saving files ----
+  // Inside Claude's page viewer, files are saved through its downloads capability;
+  // anywhere else (GitHub Pages, local file) the normal browser download is used.
+  let claudeDownloads = null;
+  if (window.claude && typeof window.claude.use === 'function') {
+    window.claude.use('downloads').then((d) => { claudeDownloads = d; }).catch(() => {});
+  }
+
+  async function triggerDownload(blob, filename) {
+    if (claudeDownloads) {
+      try {
+        await claudeDownloads.save({ filename, data: blob });
+        toast(`Saved ${filename}`);
+      } catch (err) {
+        if (err && err.code === 'declined') return;
+        toast(err && err.code === 'host_unavailable'
+          ? 'This app can’t save files. Open markShift in a browser to download.'
+          : 'Download failed: ' + ((err && (err.message || err.code)) || 'unknown error'), true);
+      }
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`Downloaded ${filename}`);
+  }
+
+  // ---- PDF layout helpers ----
+  const PDF_WIDTH_PX = 703;          // A4 content width at 96 dpi (matches .pdf-export)
+  const PDF_SECTION_MAX_PX = 4500;   // max height rendered into one canvas (x2 scale stays under mobile limits)
+
+  // Lays the document out off-screen at a fixed A4 width (same result on phone or laptop),
+  // then groups top-level blocks into sections short enough to render safely.
+  function buildPdfSections(html) {
+    const stage = document.createElement('div');
+    stage.id = 'pdf-stage';
+    stage.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(stage);
+
+    const full = document.createElement('div');
+    full.className = 'markdown-body pdf-export';
+    full.innerHTML = html;
+    stage.appendChild(full);
+
+    const groups = [];
+    let current = [];
+    let currentHeight = 0;
+    Array.from(full.children).forEach((block) => {
+      const style = getComputedStyle(block);
+      const h = block.offsetHeight + parseFloat(style.marginTop || 0) + parseFloat(style.marginBottom || 0);
+      // Start a new section when adding this block would make the current one too tall
+      if (current.length && currentHeight + h > PDF_SECTION_MAX_PX) {
+        groups.push(current);
+        current = [];
+        currentHeight = 0;
+      }
+      current.push(block);
+      currentHeight += h;
     });
-    dropzone.addEventListener('dragleave', () => dragOverlay.classList.add('hidden'));
-    dropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dragOverlay.classList.add('hidden');
-      if (e.dataTransfer.files.length) {
-        loadFile(e.dataTransfer.files[0]);
-      }
+    if (current.length) groups.push(current);
+
+    const sections = groups.map((group) => {
+      const section = document.createElement('div');
+      section.className = 'markdown-body pdf-export';
+      group.forEach((block) => section.appendChild(block));
+      stage.appendChild(section);
+      return section;
     });
+    full.remove();
 
-    // Inside Claude's page viewer, files are saved through its downloads capability;
-    // anywhere else (GitHub Pages, local file) the normal browser download is used.
-    let claudeDownloads = null;
-    if (window.claude && typeof window.claude.use === 'function') {
-      window.claude.use('downloads').then(d => { claudeDownloads = d; }).catch(() => {});
+    if (!sections.length) {
+      const empty = document.createElement('div');
+      empty.className = 'markdown-body pdf-export';
+      stage.appendChild(empty);
+      sections.push(empty);
     }
+    return { stage, sections };
+  }
 
-    async function triggerDownload(blob, filename) {
-      if (claudeDownloads) {
-        try {
-          await claudeDownloads.save({ filename, data: blob });
-        } catch (err) {
-          if (err && err.code !== 'declined') {
-            const msg = err.code === 'host_unavailable'
-              ? 'This app cannot save files. Open markShift in a browser or on a computer to download.'
-              : 'Download failed: ' + (err.message || err.code || 'unknown error');
-            downloadBtnLabel.textContent = 'Download failed';
-            console.log(msg);
-            setTimeout(updateDownloadLabel, 2500);
-          }
-        }
-        return;
+  // ---- Download handler ----
+  async function download() {
+    if (downloadBtn.disabled) return;
+    const baseName = (filenameInput.value.trim() || 'document').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const renderedHtml = previewContainer.innerHTML;
+
+    if (format === 'pdf') {
+      downloadBtn.disabled = true;
+      downloadBtnLabel.textContent = 'Building PDF…';
+
+      const opt = {
+        margin:      [12, 12, 12, 12],
+        filename:    `${baseName}.pdf`,
+        image:       { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, letterRendering: true, windowWidth: PDF_WIDTH_PX },
+        jsPDF:       { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak:   { mode: ['css', 'legacy'], avoid: ['tr', 'img', 'h1', 'h2', 'h3', 'h4'] }
+      };
+
+      let stage = null;
+      try {
+        const built = buildPdfSections(renderedHtml);
+        stage = built.stage;
+        const sections = built.sections;
+
+        // Render each section on its own so no single canvas gets too tall
+        // (browsers, especially iOS Safari, silently drop oversized canvases).
+        let worker = html2pdf().set(opt).from(sections[0]).toPdf();
+        sections.slice(1).forEach((section) => {
+          worker = worker
+            .get('pdf').then((pdf) => { pdf.addPage(); })
+            .from(section).toContainer().toCanvas().toPdf();
+        });
+
+        const pdfBlob = await worker.outputPdf('blob');
+        await triggerDownload(pdfBlob, `${baseName}.pdf`);
+      } catch (err) {
+        console.log('PDF export failed:', err);
+        toast('Couldn’t build the PDF. Try again, or export as Word or HTML.', true);
+      } finally {
+        if (stage) stage.remove();
+        downloadBtn.disabled = false;
+        updateDownloadLabel();
       }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
     }
-
-    // ---- PDF layout helpers ----
-    const PDF_WIDTH_PX = 703;          // A4 content width at 96 dpi (matches .pdf-export)
-    const PDF_SECTION_MAX_PX = 4500;   // max height rendered into one canvas (x2 scale stays under mobile limits)
-
-    // Lays the document out off-screen at a fixed A4 width (same result on phone or laptop),
-    // then groups top-level blocks into sections short enough to render safely.
-    function buildPdfSections(html) {
-      const stage = document.createElement('div');
-      stage.id = 'pdf-stage';
-      stage.setAttribute('aria-hidden', 'true');
-      document.body.appendChild(stage);
-
-      const full = document.createElement('div');
-      full.className = 'markdown-body pdf-export';
-      full.innerHTML = html;
-      stage.appendChild(full);
-
-      const blocks = Array.from(full.children);
-      const groups = [];
-      let current = [];
-      let currentHeight = 0;
-
-      blocks.forEach((block) => {
-        const style = getComputedStyle(block);
-        const h = block.offsetHeight
-          + parseFloat(style.marginTop || 0)
-          + parseFloat(style.marginBottom || 0);
-        // Start a new section when adding this block would make the current one too tall
-        if (current.length && currentHeight + h > PDF_SECTION_MAX_PX) {
-          groups.push(current);
-          current = [];
-          currentHeight = 0;
-        }
-        current.push(block);
-        currentHeight += h;
-      });
-      if (current.length) groups.push(current);
-
-      const sections = groups.map((group) => {
-        const section = document.createElement('div');
-        section.className = 'markdown-body pdf-export';
-        group.forEach((block) => section.appendChild(block));
-        stage.appendChild(section);
-        return section;
-      });
-      full.remove();
-
-      if (!sections.length) {
-        const empty = document.createElement('div');
-        empty.className = 'markdown-body pdf-export';
-        stage.appendChild(empty);
-        sections.push(empty);
-      }
-      return { stage, sections };
+    else if (format === 'docx') {
+      const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;line-height:1.5;}pre,code{background:#f4f4f4;font-family:Consolas,monospace;}table{border-collapse:collapse;width:100%;}td,th{border:1px solid #ccc;padding:6px;}</style></head><body>${renderedHtml}</body></html>`;
+      await triggerDownload(htmlDocx.asBlob(fullHtml), `${baseName}.docx`);
     }
-
-    // Download Handler
-    downloadBtn.addEventListener('click', async () => {
-      const format = formatSelect.value;
-      const baseName = (filenameInput.value.trim() || 'document').replace(/[^a-zA-Z0-9_-]/g, '_');
-      const renderedHtml = previewContainer.innerHTML;
-
-      if (format === 'pdf') {
-        downloadBtn.disabled = true;
-        downloadBtnLabel.textContent = 'Generating PDF...';
-
-        const opt = {
-          margin:       [12, 12, 12, 12],
-          filename:     `${baseName}.pdf`,
-          image:        { type: 'jpeg', quality: 0.98 },
-          html2canvas:  { scale: 2, useCORS: true, letterRendering: true, windowWidth: PDF_WIDTH_PX },
-          jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          pagebreak:    { mode: ['css', 'legacy'], avoid: ['tr', 'img', 'h1', 'h2', 'h3', 'h4'] }
-        };
-
-        let stage = null;
-        try {
-          const built = buildPdfSections(renderedHtml);
-          stage = built.stage;
-          const sections = built.sections;
-
-          // Render each section on its own so no single canvas gets too tall
-          // (browsers, especially iOS Safari, silently drop oversized canvases).
-          let worker = html2pdf().set(opt).from(sections[0]).toPdf();
-          sections.slice(1).forEach((section) => {
-            worker = worker
-              .get('pdf').then((pdf) => { pdf.addPage(); })
-              .from(section).toContainer().toCanvas().toPdf();
-          });
-
-          const pdfBlob = await worker.outputPdf('blob');
-          await triggerDownload(pdfBlob, `${baseName}.pdf`);
-        } catch (err) {
-          console.log('PDF export failed:', err);
-          downloadBtnLabel.textContent = 'PDF failed';
-          await new Promise((r) => setTimeout(r, 2500));
-        } finally {
-          if (stage) stage.remove();
-          downloadBtn.disabled = false;
-          updateDownloadLabel();
-        }
-      } 
-      else if (format === 'docx') {
-        const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;line-height:1.5;}pre,code{background:#f4f4f4;font-family:Consolas,monospace;}table{border-collapse:collapse;width:100%;}td,th{border:1px solid #ccc;padding:6px;}</style></head><body>${renderedHtml}</body></html>`;
-        const converted = htmlDocx.asBlob(fullHtml);
-        await triggerDownload(converted, `${baseName}.docx`);
-      } 
-      else if (format === 'html') {
-        const standaloneHtml = `<!DOCTYPE html>
+    else if (format === 'html') {
+      const standaloneHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${baseName}</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown-light.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
@@ -432,21 +607,29 @@ function shiftMarkdown(source, format = 'pdf') {
 ${renderedHtml}
 </body>
 </html>`;
-        await triggerDownload(new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
-      } 
-      else if (format === 'json') {
-        const tokens = marked.lexer(mdInput.value);
-        await triggerDownload(new Blob([JSON.stringify(tokens, null, 2)], { type: 'application/json;charset=utf-8' }), `${baseName}.json`);
-      } 
-      else if (format === 'txt') {
-        const plainText = previewContainer.innerText;
-        await triggerDownload(new Blob([plainText], { type: 'text/plain;charset=utf-8' }), `${baseName}.txt`);
-      }
-    });
+      await triggerDownload(new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' }), `${baseName}.html`);
+    }
+    else if (format === 'json') {
+      const tokens = marked.lexer(mdInput.value);
+      await triggerDownload(new Blob([JSON.stringify(tokens, null, 2)], { type: 'application/json;charset=utf-8' }), `${baseName}.json`);
+    }
+    else if (format === 'txt') {
+      await triggerDownload(new Blob([previewContainer.innerText], { type: 'text/plain;charset=utf-8' }), `${baseName}.txt`);
+    }
+  }
 
-    mdInput.addEventListener('input', updatePreview);
-    updatePreview();
-    updateDownloadLabel();
-  </script>
+  downloadBtn.addEventListener('click', download);
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      download();
+    }
+  });
+
+  mdInput.addEventListener('input', updatePreview);
+  updatePreview();
+  setFormat('pdf');
+}
+</script>
 </body>
 </html>
