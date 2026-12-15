@@ -1,0 +1,29 @@
+{
+  // markShift: the website (index.html, served as static assets) plus the /api/convert endpoint.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "markshift",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // The site lives at the repository root so GitHub Pages keeps working.
+  // .assetsignore keeps source code, config and node_modules out of the public files.
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Cloudflare Browser Run, used only for PDF output.
+  "browser": { "binding": "BROWSER" },
+
+  // Lets the Worker import the stylesheets as text, so exported HTML and PDF need no network.
+  "rules": [{ "type": "Text", "globs": ["**/*.css"], "fallthrough": true }],
+
+  "vars": {
+    // Largest upload accepted, in bytes (1 MB).
+    "MAX_UPLOAD_BYTES": "1048576"
+  }
+  // API_KEY is a secret: set it in the Cloudflare dashboard (Worker > Settings > Variables and Secrets)
+  // or with `npx wrangler secret put API_KEY`. Never commit it.
+}

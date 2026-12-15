@@ -1,0 +1,17 @@
+# Only the website is public. Everything else stays out of the uploaded assets.
+.git
+.github
+.wrangler
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+node_modules
+src
+test
+package.json
+package-lock.json
+wrangler.jsonc
+.assetsignore
+.gitignore
+*.md
